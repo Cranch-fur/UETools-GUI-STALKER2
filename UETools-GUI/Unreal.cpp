@@ -1,0 +1,1509 @@
+#include "Unreal.h"
+
+
+
+
+
+
+SDK::UConsole* Unreal::Console::Get()
+{
+	SDK::UGameViewportClient* GameViewportClient = GameViewportClient::Get();
+	if (GameViewportClient == nullptr || GameViewportClient->ViewportConsole == nullptr)
+		return nullptr;
+
+	return GameViewportClient->ViewportConsole;
+}
+
+bool Unreal::Console::Construct(const bool& ignorePresence)
+{
+	SDK::UGameViewportClient* GameViewportClient = GameViewportClient::Get();
+	if (GameViewportClient == nullptr)
+		return false;
+
+	if (ignorePresence == false && GameViewportClient->ViewportConsole) // If presence shouldn't be ignored, we're looking up if Console already exist.
+		return false;
+
+	/*
+		If Engine is present, the Console Class defined in it will be used.
+		Otherwise, the default Console Class will serve as a fallback.
+
+		Before assigning Console to the Game Viewport Client, ensure that SpawnObject() returned a valid pointer.
+	*/
+	SDK::UEngine* Engine = Engine::Get();
+	if (SDK::UObject* objectReference = SDK::UGameplayStatics::SpawnObject(Engine ? Engine->ConsoleClass : SDK::TSubclassOf<SDK::UConsole>(SDK::UConsole::StaticClass()), GameViewportClient))
+	{
+		GameViewportClient->ViewportConsole = static_cast<SDK::UConsole*>(objectReference); // Clarify that newly spawned Object is of class Console.
+
+		/* Fill empty history buffer with set of general console commands. */
+		if (GameViewportClient->ViewportConsole->HistoryBuffer.Num() == 0)
+		{
+			GameViewportClient->ViewportConsole->HistoryBuffer = SDK::UKismetStringLibrary::ParseIntoArray(L"stat FPS | stat Unit | stat UnitGraph | stat UnitMax | stat Summary | stat Hitches | stat AI & stat Levels & stat ColorList & PrevViewMode & ViewMode Lit", L" & ", true);
+		}
+
+		return true;
+	}
+	else
+		return false;
+}
+
+
+bool Unreal::Console::Print(const std::wstring& wideString)
+{
+	const wchar_t* wCharString = wideString.c_str();
+	wprintf(L"%ls\n", wCharString); // Print to std::cout (if present).
+
+	if (SDK::APlayerController* playerController = PlayerController::Get())
+	{
+		playerController->ClientMessage(SDK::FString(wCharString), SDK::UKismetStringLibrary::Conv_StringToName(L"None"), 0);
+		return true;
+	}
+	else
+		return false;
+}
+bool Unreal::Console::Print(const std::string& string)
+{
+	return Print(std::wstring(string.begin(), string.end()));
+}
+
+bool Unreal::Console::Print(const int32_t& integer)
+{
+	return Print(std::to_wstring(integer));
+}
+bool Unreal::Console::Print(const uint32_t& unsignedInteger)
+{
+	return Print(std::to_wstring(unsignedInteger));
+}
+
+bool Unreal::Console::Print(const SDK::FVector& vector)
+{
+	return Print(SDK::UKismetStringLibrary::Conv_VectorToString(vector).ToWString());
+}
+bool Unreal::Console::Print(const SDK::FRotator& rotator)
+{
+	return Print(SDK::UKismetStringLibrary::Conv_RotatorToString(rotator).ToWString());
+}
+
+bool Unreal::Console::Print(SDK::UObject* objectReference)
+{
+	return Print(SDK::UKismetStringLibrary::Conv_ObjectToString(objectReference).ToWString());
+}
+
+bool Unreal::Console::Print()
+{
+	return Print(L" ");
+}
+
+
+bool Unreal::Console::Clear()
+{
+	static const std::wstring emptyLines = L" \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n \n ";
+	return Print(emptyLines);
+}
+
+bool Unreal::Console::Execute(const SDK::FString& command)
+{
+	SDK::UWorld* world = World::Get();
+	if (world == nullptr)
+		return false;
+
+	SDK::APlayerController* playerController = PlayerController::Get();
+	SDK::UKismetSystemLibrary::ExecuteConsoleCommand(world, command, playerController ? playerController : nullptr);
+	return true;
+}
+
+
+
+
+
+
+SDK::UInputSettings* Unreal::InputSettings::Get()
+{
+	SDK::UInputSettings* InputSettings = SDK::UInputSettings::GetDefaultObj();
+	return InputSettings ? InputSettings : nullptr;
+}
+
+
+bool Unreal::InputSettings::AssignConsoleBindings()
+{
+	SDK::UInputSettings* InputSettings = InputSettings::Get();
+	if (InputSettings == nullptr)
+		return false;
+
+	int32_t bindingsNum = InputSettings->ConsoleKeys.Num();
+	if (bindingsNum > 0)
+		InputSettings->ConsoleKeys[0].KeyName = SDK::UKismetStringLibrary::Conv_StringToName(L"Tilde");
+	if (bindingsNum > 1)
+		InputSettings->ConsoleKeys[1].KeyName = SDK::UKismetStringLibrary::Conv_StringToName(L"F10");
+	if (bindingsNum > 2)
+		InputSettings->ConsoleKeys[2].KeyName = SDK::UKismetStringLibrary::Conv_StringToName(L"¸");
+
+	return true;
+}
+
+
+
+
+
+
+SDK::UGameViewportClient* Unreal::GameViewportClient::Get()
+{
+	SDK::UEngine* Engine = Engine::Get();
+	if (Engine == nullptr || Engine->GameViewport == nullptr)
+		return nullptr;
+
+	return Engine->GameViewport;
+}
+
+
+
+
+
+
+SDK::UEngine* Unreal::Engine::Get()
+{
+	SDK::UEngine* Engine = SDK::UEngine::GetEngine();
+	return Engine ? Engine : nullptr;
+}
+
+
+
+
+
+
+SDK::UGameInstance* Unreal::GameInstance::Get()
+{
+	SDK::UWorld* world = World::Get();
+	if (world == nullptr)
+		return nullptr;
+
+	SDK::UGameInstance* GameInstance = SDK::UGameplayStatics::GetGameInstance(world);
+	if (GameInstance == nullptr)
+		return nullptr;
+
+	return GameInstance;
+}
+
+
+
+
+
+
+SDK::AGameModeBase* Unreal::GameMode::Get()
+{
+	SDK::UWorld* world = World::Get();
+	if (world == nullptr)
+		return nullptr;
+
+	SDK::AGameModeBase* GameMode = SDK::UGameplayStatics::GetGameMode(world);
+	if (GameMode == nullptr)
+		return nullptr;
+
+	return GameMode;
+}
+
+
+
+
+
+
+
+SDK::AGameStateBase* Unreal::GameState::Get()
+{
+	SDK::UWorld* world = World::Get();
+	if (world == nullptr)
+		return nullptr;
+
+	SDK::AGameStateBase* GameState = SDK::UGameplayStatics::GetGameState(world);
+	if (GameState == nullptr)
+		return nullptr;
+
+	return GameState;
+}
+
+
+
+
+
+
+#ifdef LEVEL_SEQUENCE
+bool Unreal::Level::CreateLevelSequence(SDK::ULevelSequence* levelSequenceAsset, const float& startTime, const float& playRate, const int32_t& loopCount)
+{
+	SDK::UWorld* world = World::Get();
+	if (world == nullptr || levelSequenceAsset == nullptr)
+		return false;
+
+	SDK::FMovieSceneSequencePlaybackSettings sequencePlaybackSettings;
+	sequencePlaybackSettings.bAutoPlay = true;
+	sequencePlaybackSettings.StartTime = startTime;
+	sequencePlaybackSettings.PlayRate = playRate;
+	SDK::FMovieSceneSequenceLoopCount sequenceLoopCount{ loopCount };
+	sequencePlaybackSettings.LoopCount = sequenceLoopCount;
+	SDK::ALevelSequenceActor* levelSequenceActor;
+	SDK::ULevelSequencePlayer::CreateLevelSequencePlayer(world, levelSequenceAsset, sequencePlaybackSettings, &levelSequenceActor);
+
+	return levelSequenceActor;
+}
+
+#ifdef SOFT_PATH
+bool Unreal::Level::CreateLevelSequence(const SDK::FString& levelSequencePath, const float& startTime, const float& playRate, const int32_t& loopCount)
+{
+	SDK::UObject* objectReference = Object::SoftLoadObject(levelSequencePath);
+	if (objectReference == nullptr || objectReference->IsA(SDK::ULevelSequence::StaticClass()) == false)
+		return false;
+
+	SDK::ULevelSequence* levelSequenceAsset = static_cast<SDK::ULevelSequence*>(objectReference);
+	return CreateLevelSequence(levelSequenceAsset, startTime, playRate, loopCount);
+}
+#endif
+#endif
+
+
+
+
+
+
+std::vector<Unreal::LevelStreaming::DataStructure> Unreal::LevelStreaming::FilterByLevelPath(const std::vector<LevelStreaming::DataStructure>& levelStreamingsArray, const std::string& filter, const bool& caseSensitive)
+{
+	std::vector<LevelStreaming::DataStructure> outCollection;
+	size_t filterLength = filter.length();
+
+	/* Filter Level Streamings by "Search Filter" */
+	for (Unreal::LevelStreaming::DataStructure levelStreaming : levelStreamingsArray)
+	{
+		/* "Search Filter" is empty - Actor considered a match automatically. */
+		bool matchFilters = filterLength == 0;
+
+		if (matchFilters == false)
+		{
+			if (caseSensitive)
+				matchFilters = levelStreaming.levelPath.find(filter) != std::string::npos;
+			else
+			{
+				std::string levelPathLowerCase = levelStreaming.levelPath;
+				std::string filterLowerCase = filter;
+
+				std::transform(levelPathLowerCase.begin(), levelPathLowerCase.end(), levelPathLowerCase.begin(),
+					[](unsigned char c) { return std::tolower(c); });
+				std::transform(filterLowerCase.begin(), filterLowerCase.end(), filterLowerCase.begin(),
+					[](unsigned char c) { return std::tolower(c); });
+
+				matchFilters = levelPathLowerCase.find(filterLowerCase) != std::string::npos;
+			}
+		}
+
+		if (matchFilters)
+			outCollection.push_back(levelStreaming); // Actor is good to go, can be considered "filtered".
+	}
+
+	return outCollection;
+}
+
+
+#ifdef SOFT_PATH
+bool Unreal::LevelStreaming::LoadLevelInstance(const SDK::FString& levelPath, const SDK::FVector& locationOffset, const SDK::FRotator& rotationOffset)
+{
+	SDK::UWorld* world = World::Get();
+	if (world == nullptr)
+		return false;
+
+	bool outSuccess;
+#ifdef UE5
+	static const SDK::FString optionalLevelNameOverride;
+	static SDK::TSubclassOf<SDK::ULevelStreamingDynamic> optionalLevelStreamingClass;
+	SDK::ULevelStreamingDynamic::LoadLevelInstance(world, levelPath, locationOffset, rotationOffset, &outSuccess, optionalLevelNameOverride, optionalLevelStreamingClass, false);
+#else
+	static const SDK::FString optionalLevelNameOverride;
+	SDK::ULevelStreamingDynamic::LoadLevelInstance(world, levelPath, locationOffset, rotationOffset, &outSuccess, optionalLevelNameOverride);
+#endif
+
+	return outSuccess;
+}
+#endif
+
+
+
+
+
+
+SDK::UWorld* Unreal::World::Get()
+{
+	SDK::UWorld* world = SDK::UWorld::GetWorld();
+	return world ? world : nullptr;
+}
+
+
+
+
+
+
+SDK::APawn* Unreal::Pawn::Get(const int32_t& playerIndex)
+{
+	SDK::UWorld* world = World::Get();
+	if (world == nullptr)
+		return nullptr;
+
+	SDK::APawn* Pawn = SDK::UGameplayStatics::GetPlayerPawn(world, playerIndex);
+	if (Pawn == nullptr)
+		return nullptr;
+
+	return Pawn;
+}
+
+
+bool Unreal::Pawn::PlayAnimationMontage(SDK::APawn* pawnReference, SDK::UAnimMontage* animationMontageAsset, const float& startAt, const float& playRate, const bool& stopAllMontages)
+{
+	if (pawnReference == nullptr || animationMontageAsset == nullptr)
+		return false;
+
+	SDK::UActorComponent* actorComponent = pawnReference->GetComponentByClass(SDK::USkeletalMeshComponent::StaticClass());
+	if (actorComponent == nullptr)
+		return false;
+
+	SDK::USkeletalMeshComponent* skeletalMeshComponent = static_cast<SDK::USkeletalMeshComponent*>(actorComponent);
+	SDK::UAnimInstance* animationInstance = skeletalMeshComponent->GetAnimInstance();
+	if (animationInstance == nullptr)
+		return false;
+
+	animationInstance->Montage_Play(animationMontageAsset, playRate, SDK::EMontagePlayReturnType::MontageLength, startAt, stopAllMontages);
+}
+
+#ifdef SOFT_PATH
+bool Unreal::Pawn::PlayAnimationMontage(SDK::APawn* pawnReference, const SDK::FString& animationMontagePath, const float& startAt, const float& playRate, const bool& stopAllMontages)
+{
+	SDK::UObject* objectReference = Object::SoftLoadObject(animationMontagePath);
+	if (objectReference == nullptr || objectReference->IsA(SDK::UAnimMontage::StaticClass()) == false)
+		return false;
+
+	SDK::UAnimMontage* animationMontageAsset = static_cast<SDK::UAnimMontage*>(objectReference);
+	return PlayAnimationMontage(pawnReference, animationMontageAsset, startAt, playRate, stopAllMontages);
+}
+#endif
+
+
+bool Unreal::Pawn::PlayAnimation(SDK::APawn* pawnReference, SDK::UAnimationAsset* animationAsset, const bool& looping)
+{
+	if (pawnReference == nullptr || animationAsset == nullptr)
+		return false;
+
+	SDK::UActorComponent* actorComponent = pawnReference->GetComponentByClass(SDK::USkeletalMeshComponent::StaticClass());
+	if (actorComponent == nullptr)
+		return false;
+
+	SDK::USkeletalMeshComponent* skeletalMeshComponent = static_cast<SDK::USkeletalMeshComponent*>(actorComponent);
+	skeletalMeshComponent->PlayAnimation(animationAsset, looping);
+	return skeletalMeshComponent->IsPlaying();
+}
+
+#ifdef SOFT_PATH
+bool Unreal::Pawn::PlayAnimation(SDK::APawn* pawnReference, const SDK::FString& animationPath, const bool& looping)
+{
+	SDK::UObject* objectReference = Object::SoftLoadObject(animationPath);
+	if (objectReference == nullptr || objectReference->IsA(SDK::UAnimationAsset::StaticClass()) == false)
+		return false;
+
+	SDK::UAnimationAsset* animationAsset = static_cast<SDK::UAnimationAsset*>(objectReference);
+	return PlayAnimation(pawnReference, animationAsset, looping);
+}
+#endif
+
+
+
+
+
+
+bool Unreal::CheatManager::Construct(const bool& ignorePresence)
+{
+	SDK::APlayerController* playerController = PlayerController::Get();
+	if (playerController == nullptr)
+		return false;
+
+	if (ignorePresence == false && playerController->CheatManager) // If presence shouldn't be ignored, we're looking up if Cheat Manager already exist.
+		return false;
+
+	if (playerController->CheatClass == nullptr) // If Player Controller has no cheating class specified, fallback to default Cheat Manager class.
+		playerController->CheatClass = SDK::UCheatManager::StaticClass();
+
+	/* Before assigning Cheat Manager to the Player Controller, ensure that SpawnObject() returned a valid pointer. */
+	if (SDK::UObject* objectReference = SDK::UGameplayStatics::SpawnObject(playerController->CheatClass, playerController))
+	{
+		playerController->CheatManager = static_cast<SDK::UCheatManager*>(objectReference); // Clarify that newly spawned Object is of class Cheat Manager.
+		return true;
+	}
+	else
+		return false;
+}
+
+
+bool Unreal::CheatManager::Summon(SDK::UCheatManager* cheatManagerReference, SDK::TSubclassOf<SDK::AActor> actorClass)
+{
+	if (cheatManagerReference == nullptr)
+		return false;
+
+	if (actorClass == nullptr)
+		return false;
+
+	cheatManagerReference->Summon(Unreal::String::String_ToFString(actorClass->GetName()));
+	return true;
+}
+
+bool Unreal::CheatManager::Summon(const SDK::TSubclassOf<SDK::AActor>& actorClass)
+{
+	SDK::APlayerController* playerController = PlayerController::Get();
+	if (playerController == nullptr)
+		return false;
+
+	SDK::UObject* objectReference = SDK::UGameplayStatics::SpawnObject(SDK::UCheatManager::StaticClass(), playerController);
+	if (objectReference == nullptr)
+		return false;
+
+	return Summon(static_cast<SDK::UCheatManager*>(objectReference), actorClass);
+}
+
+
+#ifdef SOFT_PATH
+bool Unreal::CheatManager::SoftSummon(SDK::UCheatManager* cheatManagerReference, const SDK::FString& actorPath)
+{
+	if (cheatManagerReference == nullptr)
+		return false;
+
+	/* Ensure Soft Path is valid and Actor is loaded in to game memory, so we could spawn it later on. */
+	SDK::UClass* actorClass = Unreal::Object::SoftLoadClass(actorPath);
+	if (actorClass == nullptr)
+		return false;
+
+	std::wstring wActorPath = actorPath.ToWString();
+	size_t dotPos = wActorPath.find_last_of(L'.');
+	if (dotPos == std::wstring::npos)
+		return false;
+
+	std::wstring actorName = wActorPath.substr(dotPos + 1);
+	cheatManagerReference->Summon(Unreal::String::WString_ToFString(actorName));
+
+	return true;
+}
+
+bool Unreal::CheatManager::SoftSummon(const SDK::FString& actorPath)
+{
+	SDK::APlayerController* playerController = PlayerController::Get();
+	if (playerController == nullptr)
+		return false;
+
+	SDK::UObject* objectReference = SDK::UGameplayStatics::SpawnObject(SDK::UCheatManager::StaticClass(), playerController);
+	if (objectReference == nullptr)
+		return false;
+
+	return SoftSummon(static_cast<SDK::UCheatManager*>(objectReference), actorPath);
+}
+#endif
+
+
+
+
+
+
+SDK::APlayerController* Unreal::PlayerController::Get(const int32_t& playerIndex)
+{
+	SDK::UWorld* world = World::Get();
+	if (world == nullptr)
+		return nullptr;
+
+	SDK::APlayerController* PlayerController = SDK::UGameplayStatics::GetPlayerController(world, playerIndex);
+	if (PlayerController == nullptr)
+		return nullptr;
+
+	return PlayerController;
+}
+
+
+SDK::FVector Unreal::PlayerController::GetLocation(SDK::APlayerController* playerControllerReference)
+{
+	if (playerControllerReference == nullptr)
+		return SDK::FVector();
+
+	if (playerControllerReference->AcknowledgedPawn)
+		return playerControllerReference->AcknowledgedPawn->K2_GetActorLocation();
+	else if (playerControllerReference->PlayerCameraManager)
+		return playerControllerReference->PlayerCameraManager->K2_GetActorLocation();
+	else
+		return SDK::FVector();
+}
+
+SDK::FVector Unreal::PlayerController::GetLocation(const int32_t& playerIndex)
+{
+	SDK::APlayerController* playerController = PlayerController::Get(playerIndex);
+	return GetLocation(playerController);
+}
+
+
+void Unreal::PlayerController::SetViewTarget(SDK::AActor* actorReference, const SDK::EViewTargetBlendFunction& blendFunction, const float& blendTime, const float& blendExponent)
+{
+	if (actorReference == nullptr)
+		return;
+
+	SDK::APlayerController* playerController = Unreal::PlayerController::Get();
+	if (playerController == nullptr)
+		return;
+
+	playerController->SetViewTargetWithBlend(actorReference, blendTime, blendFunction, blendExponent, false);
+}
+
+void Unreal::PlayerController::SetViewTarget(SDK::AActor* actorReference)
+{
+	SetViewTarget(actorReference, SDK::EViewTargetBlendFunction::VTBlend_Linear, 0.0f, 0.0f);
+}
+
+
+
+
+
+
+SDK::ACharacter* Unreal::Character::Get(const int32_t& playerIndex)
+{
+	SDK::UWorld* world = World::Get();
+	if (world == nullptr)
+		return nullptr;
+
+	SDK::ACharacter* Character = SDK::UGameplayStatics::GetPlayerCharacter(world, playerIndex);
+	if (Character == nullptr)
+		return nullptr;
+
+	return Character;
+}
+
+
+bool Unreal::Character::Jump(SDK::ACharacter* characterReference)
+{
+	if (characterReference == nullptr)
+		return false;
+
+	bool canJump = characterReference->CanJump();
+	if (canJump)
+		characterReference->Jump();
+
+	return canJump;
+}
+bool Unreal::Character::Jump(const int32_t& playerIndex)
+{
+	SDK::ACharacter* Character = Character::Get(playerIndex);
+
+	if (Character == nullptr)
+		return false;
+
+	bool canJump = Character->CanJump();
+	if (canJump)
+		Character->Jump();
+
+	return canJump;
+}
+
+
+bool Unreal::Character::Launch(SDK::ACharacter* characterReference, const SDK::FVector& launchVelocity, const bool& overrideHorizontalVelocity, const bool& overrideVerticalVelocity)
+{
+	if (characterReference == nullptr || characterReference->CharacterMovement == nullptr
+									  || characterReference->CharacterMovement->bCheatFlying == true
+									  || characterReference->CharacterMovement->MovementMode == SDK::EMovementMode::MOVE_None
+									  || characterReference->CharacterMovement->IsActive() == false)
+		return false;
+
+	SDK::FVector finalVelocity = launchVelocity;
+	const SDK::FVector characterVelocity = characterReference->GetVelocity();
+
+	if (overrideHorizontalVelocity == false)
+	{
+		finalVelocity.X += characterVelocity.X;
+		finalVelocity.Y += characterVelocity.Y;
+	}
+
+	if (overrideVerticalVelocity == false)
+	{
+		finalVelocity.Z += characterVelocity.Z;
+	}
+
+	characterReference->CharacterMovement->PendingLaunchVelocity = finalVelocity;
+	characterReference->OnLaunched(finalVelocity, overrideHorizontalVelocity, overrideVerticalVelocity);
+
+	if (characterReference->CharacterMovement->bCheatFlying)
+	{
+		characterReference->SetActorEnableCollision(true);
+		characterReference->CharacterMovement->bCheatFlying = false;
+		characterReference->CharacterMovement->SetMovementMode(SDK::EMovementMode::MOVE_Walking, 0);
+	}
+
+	return true;
+}
+bool Unreal::Character::Launch(const int32_t& playerIndex, const SDK::FVector& launchVelocity, const bool& overrideHorizontalVelocity, const bool& overrideVerticalVelocity)
+{
+	return Launch(Character::Get(playerIndex), launchVelocity, overrideHorizontalVelocity, overrideVerticalVelocity);
+}
+
+
+bool Unreal::Character::Walk(SDK::ACharacter* characterReference)
+{
+	if (characterReference == nullptr || characterReference->CharacterMovement == nullptr)
+		return false;
+
+	characterReference->SetActorEnableCollision(true);
+
+	characterReference->CharacterMovement->bCheatFlying = false;
+	characterReference->CharacterMovement->SetMovementMode(SDK::EMovementMode::MOVE_Walking, 0);
+
+	return true;
+}
+bool Unreal::Character::Walk(const int32_t& playerIndex)
+{
+	return Walk(Character::Get(playerIndex));
+}
+
+bool Unreal::Character::Fly(SDK::ACharacter* characterReference)
+{
+	if (characterReference == nullptr || characterReference->CharacterMovement == nullptr)
+		return false;
+
+	characterReference->SetActorEnableCollision(true);
+
+	characterReference->CharacterMovement->bCheatFlying = true;
+	characterReference->CharacterMovement->SetMovementMode(SDK::EMovementMode::MOVE_Flying, 0);
+
+	return true;
+}
+bool Unreal::Character::Fly(const int32_t& playerIndex)
+{
+	return Fly(Character::Get(playerIndex));
+}
+
+bool Unreal::Character::Ghost(SDK::ACharacter* characterReference)
+{
+	if (characterReference == nullptr || characterReference->CharacterMovement == nullptr)
+		return false;
+
+	characterReference->SetActorEnableCollision(false);
+
+	characterReference->CharacterMovement->bCheatFlying = true;
+	characterReference->CharacterMovement->SetMovementMode(SDK::EMovementMode::MOVE_Flying, 0);
+
+	return true;
+}
+bool Unreal::Character::Ghost(const int32_t& playerIndex)
+{
+	return Ghost(Character::Get(playerIndex));
+}
+
+
+
+
+
+
+Unreal::Transform Unreal::ActorComponent::GetTransform(SDK::USceneComponent* sceneComponentReference)
+{
+	if (sceneComponentReference == nullptr)
+		return Unreal::Transform();
+
+	return Math::F_ToUnrealTransform(sceneComponentReference->K2_GetComponentToWorld());
+}
+
+
+std::vector<Unreal::ActorComponent::DataStructure> Unreal::ActorComponent::FilterByClassName(const std::vector<ActorComponent::DataStructure>& componentsArray, const std::string& filter, const bool& caseSensitive)
+{
+	std::vector<ActorComponent::DataStructure> outCollection;
+	size_t filterLength = filter.length();
+
+	/* Filter Components by "Search Filter" */
+	for (ActorComponent::DataStructure component : componentsArray)
+	{
+		/* "Search Filter" is empty - Component considered a match automatically. */
+		bool matchFilters = filterLength == 0;
+
+		if (matchFilters == false)
+		{
+			if (caseSensitive)
+				matchFilters = component.className.find(filter) != std::string::npos;
+			else
+			{
+				std::string filterLowerCase = Utilities::String::ToLowerCase(filter);
+				matchFilters = Utilities::String::ToLowerCase(component.className).find(filterLowerCase) != std::string::npos;
+			}
+		}
+
+		if (matchFilters)
+			outCollection.push_back(component); // Component is good to go, can be considered "filtered".
+	}
+
+	return outCollection;
+}
+
+std::vector<Unreal::ActorComponent::DataStructure> Unreal::ActorComponent::FilterByObjectName(const std::vector<ActorComponent::DataStructure>& componentsArray, const std::string& filter, const bool& caseSensitive)
+{
+	std::vector<ActorComponent::DataStructure> outCollection;
+	size_t filterLength = filter.length();
+
+	/* Filter Components by "Search Filter" */
+	for (ActorComponent::DataStructure component : componentsArray)
+	{
+		/* "Search Filter" is empty - Component considered a match automatically. */
+		bool matchFilters = filterLength == 0;
+
+		if (matchFilters == false)
+		{
+			if (caseSensitive)
+				matchFilters = component.objectName.find(filter) != std::string::npos;
+			else
+			{
+				std::string filterLowerCase = Utilities::String::ToLowerCase(filter);
+				matchFilters = Utilities::String::ToLowerCase(component.objectName).find(filterLowerCase) != std::string::npos;
+			}
+		}
+
+		if (matchFilters)
+			outCollection.push_back(component); // Component is good to go, can be considered "filtered".
+	}
+
+	return outCollection;
+}
+
+std::vector<Unreal::ActorComponent::DataStructure> Unreal::ActorComponent::FilterByClassAndObjectName(const std::vector<ActorComponent::DataStructure>& componentsArray, const std::string& filter, const bool& caseSensitive)
+{
+	std::vector<ActorComponent::DataStructure> outCollection;
+	size_t filterLength = filter.length();
+
+	/* Filter Components by "Search Filter" */
+	for (ActorComponent::DataStructure component : componentsArray)
+	{
+		/* "Search Filter" is empty - Component considered a match automatically. */
+		bool matchFilters = filterLength == 0;
+
+		if (matchFilters == false)
+		{
+			if (caseSensitive)
+			{
+				bool inClass = component.className.find(filter) != std::string::npos;
+				bool inObject = component.objectName.find(filter) != std::string::npos;
+
+				matchFilters = inClass || inObject;
+			}
+			else
+			{
+				std::string filterLowerCase = Utilities::String::ToLowerCase(filter);
+				bool inClass = Utilities::String::ToLowerCase(component.className).find(filterLowerCase) != std::string::npos;
+				bool inObject = Utilities::String::ToLowerCase(component.objectName).find(filterLowerCase) != std::string::npos;
+
+				matchFilters = inClass || inObject;
+			}
+		}
+
+		if (matchFilters)
+			outCollection.push_back(component); // Component is good to go, can be considered "filtered".
+	}
+
+	return outCollection;
+}
+
+
+
+
+
+
+#ifdef ACTOR_KIND
+Unreal::Actor::E_ActorKind Unreal::Actor::GetActorKind(SDK::AActor* actorReference)
+{
+	if (actorReference == nullptr)
+		return E_ActorKind::General;
+
+	if (actorReference->IsA(SDK::APointLight::StaticClass()))
+		return E_ActorKind::PointLight;
+
+	if (actorReference->IsA(SDK::ASpotLight::StaticClass()))
+		return E_ActorKind::SpotLight;
+
+	if (actorReference->IsA(SDK::APawn::StaticClass()))
+		return E_ActorKind::Pawn;
+
+	if (actorReference->IsA(SDK::ATextRenderActor::StaticClass()))
+		return E_ActorKind::TextRender;
+
+	return E_ActorKind::General;
+}
+#endif
+
+
+std::vector<SDK::AActor*> Unreal::Actor::GetAllDefaultOfClass(const SDK::TSubclassOf<SDK::AActor>& actorClass)
+{
+	std::vector<SDK::AActor*> outCollection;
+
+	int32_t objectsNum = SDK::UObject::GObjects->Num();
+	for (int i = 0; i < objectsNum; i++)
+	{
+		SDK::UObject* objectReference = SDK::UObject::GObjects->GetByIndex(i);
+
+		if (objectReference == nullptr || objectReference->IsDefaultObject() == false)
+			continue;
+
+		if (objectReference->IsA(actorClass))
+			outCollection.push_back(static_cast<SDK::AActor*>(objectReference)); // Clarify that found Object is of class Actor.
+	}
+
+	return outCollection;
+}
+std::vector<SDK::AActor*> Unreal::Actor::GetAllOfClass(const SDK::TSubclassOf<SDK::AActor>& actorClass)
+{
+	std::vector<SDK::AActor*> outCollection;
+
+	int32_t objectsNum = SDK::UObject::GObjects->Num();
+	for (int i = 0; i < objectsNum; i++)
+	{
+		SDK::UObject* objectReference = SDK::UObject::GObjects->GetByIndex(i);
+
+		if (objectReference == nullptr || objectReference->IsDefaultObject())
+			continue;
+
+		if (objectReference->IsA(actorClass))
+			outCollection.push_back(static_cast<SDK::AActor*>(objectReference)); // Clarify that found Object is of class Actor.
+	}
+
+	return outCollection;
+}
+
+
+std::vector<Unreal::Actor::DataStructure> Unreal::Actor::FilterByClassName(const std::vector<Actor::DataStructure>& actorsArray, const std::string& filter, const bool& caseSensitive, const float& inDistance)
+{
+	std::vector<Actor::DataStructure> outCollection;
+	size_t filterLength = filter.length();
+
+	SDK::FVector playerLocation = {};
+	bool filterByDistance = inDistance > 0.0f;
+	if (filterByDistance)
+		playerLocation = Unreal::PlayerController::GetLocation(0);
+
+	/* Filter Actors by "Search Filter" */
+	for (Unreal::Actor::DataStructure actor : actorsArray)
+	{
+		if (filterByDistance)
+		{
+			if (Math::Vector_Distance(actor.location, playerLocation) > inDistance)
+				continue;
+		}
+
+		/* "Search Filter" is empty - Actor considered a match automatically. */
+		bool matchFilters = filterLength == 0;
+
+		if (matchFilters == false)
+		{
+			if (caseSensitive)
+			{
+				bool inClass = actor.className.find(filter) != std::string::npos;
+				bool inSuperClass = std::any_of(actor.superClassesNames.begin(), actor.superClassesNames.end(), [&](const std::string& className)
+				{
+						return className.find(filter) != std::string::npos;
+				});
+
+				matchFilters = inClass || inSuperClass;
+			}
+				
+			else
+			{
+				std::string filterLowerCase = Utilities::String::ToLowerCase(filter);
+				bool inClass = Utilities::String::ToLowerCase(actor.className).find(filterLowerCase) != std::string::npos;
+				bool inSuperClass = std::any_of(actor.superClassesNames.begin(), actor.superClassesNames.end(), [&](const std::string& className)
+				{
+					return Utilities::String::ToLowerCase(className).find(filterLowerCase) != std::string::npos;
+				});
+
+				matchFilters = inClass || inSuperClass;
+			}
+		}
+
+		if (matchFilters)
+			outCollection.push_back(actor); // Actor is good to go, can be considered "filtered".
+	}
+
+	return outCollection;
+}
+
+std::vector<Unreal::Actor::DataStructure> Unreal::Actor::FilterByObjectName(const std::vector<Actor::DataStructure>& actorsArray, const std::string& filter, const bool& caseSensitive, const float& inDistance)
+{
+	std::vector<Actor::DataStructure> outCollection;
+	size_t filterLength = filter.length();
+
+	SDK::FVector playerLocation = {};
+	bool filterByDistance = inDistance > 0.0f;
+	if (filterByDistance)
+		playerLocation = Unreal::PlayerController::GetLocation(0);
+
+	/* Filter Actors by "Search Filter" */
+	for (Unreal::Actor::DataStructure actor : actorsArray)
+	{
+		if (filterByDistance)
+		{
+			if (Math::Vector_Distance(actor.location, playerLocation) > inDistance)
+				continue;
+		}
+
+		/* "Search Filter" is empty - Actor considered a match automatically. */
+		bool matchFilters = filterLength == 0;
+
+		if (matchFilters == false)
+		{
+			if (caseSensitive)
+				matchFilters = actor.objectName.find(filter) != std::string::npos;
+			else
+			{
+				std::string filterLowerCase = Utilities::String::ToLowerCase(filter);
+				matchFilters = Utilities::String::ToLowerCase(actor.objectName).find(filterLowerCase) != std::string::npos;
+			}
+		}
+
+		if (matchFilters)
+			outCollection.push_back(actor); // Actor is good to go, can be considered "filtered".
+	}
+
+	return outCollection;
+}
+
+std::vector<Unreal::Actor::DataStructure> Unreal::Actor::FilterByClassAndObjectName(const std::vector<Actor::DataStructure>& actorsArray, const std::string& filter, const bool& caseSensitive, const float& inDistance)
+{
+	std::vector<Actor::DataStructure> outCollection;
+	size_t filterLength = filter.length();
+
+	SDK::FVector playerLocation = {};
+	bool filterByDistance = inDistance > 0.0f;
+	if (filterByDistance)
+		playerLocation = Unreal::PlayerController::GetLocation(0);
+
+	/* Filter Actors by "Search Filter" */
+	for (Unreal::Actor::DataStructure actor : actorsArray)
+	{
+		if (filterByDistance)
+		{
+			if (Math::Vector_Distance(actor.location, playerLocation) > inDistance)
+				continue;
+		}
+
+		/* "Search Filter" is empty - Actor considered a match automatically. */
+		bool matchFilters = filterLength == 0;
+
+		if (matchFilters == false)
+		{
+			if (caseSensitive)
+			{
+				bool inClass = actor.className.find(filter) != std::string::npos;
+				bool inSuperClass = std::any_of(actor.superClassesNames.begin(), actor.superClassesNames.end(), [&](const std::string& className)
+				{
+					return className.find(filter) != std::string::npos;
+				});
+				bool inObject = actor.objectName.find(filter) != std::string::npos;
+
+				matchFilters = inClass || inSuperClass || inObject;
+			}
+			else
+			{
+				std::string filterLowerCase = Utilities::String::ToLowerCase(filter);
+				bool inClass = Utilities::String::ToLowerCase(actor.className).find(filterLowerCase) != std::string::npos;
+				bool inSuperClass = std::any_of(actor.superClassesNames.begin(), actor.superClassesNames.end(), [&](const std::string& className)
+					{
+						return Utilities::String::ToLowerCase(className).find(filterLowerCase) != std::string::npos;
+					});
+				bool inObject = Utilities::String::ToLowerCase(actor.objectName).find(filterLowerCase) != std::string::npos;
+
+				matchFilters = inClass || inSuperClass || inObject;
+			}
+		}
+
+		if (matchFilters)
+			outCollection.push_back(actor); // Actor is good to go, can be considered "filtered".
+	}
+
+	return outCollection;
+}
+
+
+void Unreal::Actor::SetVisibility(SDK::AActor* actorReference, const bool& newVisibility, const bool& propagateToComponents)
+{
+	if (actorReference == nullptr)
+		return;
+
+	actorReference->SetActorHiddenInGame(!newVisibility);
+	
+	if (propagateToComponents && actorReference->RootComponent)
+		actorReference->RootComponent->SetVisibility(newVisibility, true);
+}
+
+
+SDK::AActor* Unreal::Actor::Summon(const SDK::TSubclassOf<SDK::AActor>& actorClass, const Unreal::Transform& transform)
+{
+	SDK::UWorld* world = World::Get();
+	if (world == nullptr)
+		return nullptr;
+
+	static SDK::FTransform spawnTransform;
+	spawnTransform.Translation = transform.location;
+	spawnTransform.Rotation = Math::Rotator_ToQuat(transform.rotation);
+	spawnTransform.Scale3D = transform.scale;
+#ifdef UE5
+	SDK::AActor* actorReference = SDK::UGameplayStatics::BeginDeferredActorSpawnFromClass(world, actorClass, spawnTransform, SDK::ESpawnActorCollisionHandlingMethod::AlwaysSpawn, nullptr);
+#else
+	SDK::AActor* actorReference = SDK::UGameplayStatics::BeginDeferredActorSpawnFromClass(world, actorClass, spawnTransform, SDK::ESpawnActorCollisionHandlingMethod::AlwaysSpawn, nullptr);
+#endif
+	if (actorReference == nullptr)
+		return nullptr;
+
+#ifdef UE5
+	SDK::UGameplayStatics::FinishSpawningActor(actorReference, spawnTransform);
+#else
+	SDK::UGameplayStatics::FinishSpawningActor(actorReference, spawnTransform);
+#endif
+
+	return actorReference;
+}
+
+SDK::AActor* Unreal::Actor::Summon(const SDK::TSubclassOf<SDK::AActor>& actorClass)
+{
+	SDK::APlayerController* playerController = Unreal::PlayerController::Get();
+	if (playerController == nullptr)
+		return Unreal::Actor::Summon(actorClass, Unreal::Transform());
+
+	if (playerController->AcknowledgedPawn)
+	{
+		Unreal::Transform transform;
+		transform.location = playerController->AcknowledgedPawn->K2_GetActorLocation();
+		transform.rotation = playerController->AcknowledgedPawn->K2_GetActorRotation();
+		transform.scale = SDK::FVector();
+
+		return Unreal::Actor::Summon(actorClass, transform);
+	}
+	else if (playerController->PlayerCameraManager)
+	{
+		Unreal::Transform transform;
+		transform.location = playerController->PlayerCameraManager->K2_GetActorLocation();
+		transform.rotation = playerController->PlayerCameraManager->K2_GetActorRotation();
+		transform.scale = SDK::FVector();
+
+		return Unreal::Actor::Summon(actorClass, transform);
+	}
+	else
+		return Unreal::Actor::Summon(actorClass, Unreal::Transform());
+}
+
+
+#ifdef SOFT_PATH
+SDK::AActor* Unreal::Actor::SoftSummon(const SDK::FString& actorPath, const Unreal::Transform& transform)
+{
+	SDK::UClass* actorClass = Object::SoftLoadClass(actorPath);
+	if (actorClass == nullptr)
+		return nullptr;
+
+	return Unreal::Actor::Summon(actorClass, transform);
+}
+#endif
+
+
+Unreal::Transform Unreal::Actor::GetTransform(SDK::AActor* actorReference)
+{
+	if (actorReference == nullptr)
+		return Transform();
+
+	return Math::F_ToUnrealTransform(actorReference->GetTransform());
+}
+
+
+bool Unreal::Actor::IsValid(SDK::AActor* actorReference)
+{
+	if (actorReference)
+	{
+		/*
+			Most of the Actors can be found within arrays of currently loaded game levels.
+
+			Walking through these small arrays, we can save up on performance and only
+			use full scan as our last resort - if neither of methods have found the Actor.
+			
+		*/
+		SDK::UWorld* world = World::Get();
+		if (world)
+		{
+			/* Check is Actor is present within current Persistent Level. */
+			if (world->PersistentLevel)
+			{
+				SDK::TArray<SDK::AActor*>& persistentLevelActors = world->PersistentLevel->Actors;
+				for (SDK::AActor* actor : persistentLevelActors)
+				{
+					if (actor == actorReference)
+						return SDK::UKismetSystemLibrary::IsValid(actor);
+				}
+			}
+			
+			/* Walk through all of the streaming levels. */
+			if (world->StreamingLevels.Num() > 0)
+			{
+				for (SDK::ULevelStreaming* streamingLevel : world->StreamingLevels)
+				{
+					if (streamingLevel->LoadedLevel)
+					{
+						SDK::TArray<SDK::AActor*>& streamingLevelActors = streamingLevel->LoadedLevel->Actors;
+						for (SDK::AActor* actor : streamingLevelActors)
+						{
+							if (actor == actorReference)
+								return SDK::UKismetSystemLibrary::IsValid(actor);
+						}
+					}
+				}
+			}
+		}
+
+		/* Full scan. Extremely expensive to perform. */
+		int32_t objectsNum = SDK::UObject::GObjects->Num();
+		for (int i = 0; i < objectsNum; i++)
+		{
+			SDK::UObject* objectReference = SDK::UObject::GObjects->GetByIndex(i);
+
+			if (objectReference == actorReference)
+				return SDK::UKismetSystemLibrary::IsValid(objectReference);
+		}
+	}
+
+	return false;
+}
+
+
+
+
+
+
+std::vector<SDK::UUserWidget*> Unreal::UserWidget::GetAllOfClass(const SDK::TSubclassOf<SDK::UUserWidget>& widgetClass)
+{
+	std::vector<SDK::UUserWidget*> outCollection;
+
+	int32_t objectsNum = SDK::UObject::GObjects->Num();
+	for (int i = 0; i < objectsNum; i++)
+	{
+		SDK::UObject* objectReference = SDK::UObject::GObjects->GetByIndex(i);
+
+		if (objectReference == nullptr || objectReference->IsDefaultObject())
+			continue;
+
+		if (objectReference->IsA(widgetClass))
+			outCollection.push_back(static_cast<SDK::UUserWidget*>(objectReference)); // Clarify that found Object is of class User Widget.
+	}
+
+	return outCollection;
+}
+
+
+std::vector<Unreal::UserWidget::DataStructure> Unreal::UserWidget::FilterByClassName(const std::vector<UserWidget::DataStructure>& widgetsArray, const std::string& filter, const bool& caseSensitive, const bool& topLevelOnly)
+{
+	std::vector<UserWidget::DataStructure> outCollection;
+	size_t filterLength = filter.length();
+
+	/* Filter Widgets by "Search Filter" */
+	for (Unreal::UserWidget::DataStructure widget : widgetsArray)
+	{
+		if (topLevelOnly && widget.isInViewport == false)
+			continue;
+
+		/* "Search Filter" is empty - Widget considered a match automatically. */
+		bool matchFilters = filterLength == 0;
+
+		if (matchFilters == false)
+		{
+			if (caseSensitive)
+				matchFilters = widget.className.find(filter) != std::string::npos;
+			else
+			{
+				std::string filterLowerCase = Utilities::String::ToLowerCase(filter);
+				matchFilters = Utilities::String::ToLowerCase(widget.className).find(filterLowerCase) != std::string::npos;
+			}
+		}
+
+		if (matchFilters)
+			outCollection.push_back(widget); // Widget is good to go, can be considered "filtered".
+	}
+
+	return outCollection;
+}
+
+std::vector<Unreal::UserWidget::DataStructure> Unreal::UserWidget::FilterByObjectName(const std::vector<UserWidget::DataStructure>& widgetsArray, const std::string& filter, const bool& caseSensitive, const bool& topLevelOnly)
+{
+	std::vector<UserWidget::DataStructure> outCollection;
+	size_t filterLength = filter.length();
+
+	/* Filter Widgets by "Search Filter" */
+	for (Unreal::UserWidget::DataStructure widget : widgetsArray)
+	{
+		if (topLevelOnly && widget.isInViewport == false)
+			continue;
+
+		/* "Search Filter" is empty - Widget considered a match automatically. */
+		bool matchFilters = filterLength == 0;
+
+		if (matchFilters == false)
+		{
+			if (caseSensitive)
+				matchFilters = widget.objectName.find(filter) != std::string::npos;
+			else
+			{
+				std::string filterLowerCase = Utilities::String::ToLowerCase(filter);
+				matchFilters = Utilities::String::ToLowerCase(widget.objectName).find(filterLowerCase) != std::string::npos;
+			}
+		}
+
+		if (matchFilters)
+			outCollection.push_back(widget); // Widget is good to go, can be considered "filtered".
+	}
+
+	return outCollection;
+}
+
+std::vector<Unreal::UserWidget::DataStructure> Unreal::UserWidget::FilterByClassAndObjectName(const std::vector<UserWidget::DataStructure>& widgetsArray, const std::string& filter, const bool& caseSensitive, const bool& topLevelOnly)
+{
+	std::vector<UserWidget::DataStructure> outCollection;
+	size_t filterLength = filter.length();
+
+	/* Filter Widgets by "Search Filter" */
+	for (Unreal::UserWidget::DataStructure widget : widgetsArray)
+	{
+		if (topLevelOnly && widget.isInViewport == false)
+			continue;
+
+		/* "Search Filter" is empty - Widget considered a match automatically. */
+		bool matchFilters = filterLength == 0;
+
+		if (matchFilters == false)
+		{
+			if (caseSensitive)
+			{
+				bool inClass = widget.className.find(filter) != std::string::npos;
+				bool inObject = widget.objectName.find(filter) != std::string::npos;
+
+				matchFilters = inClass || inObject;
+			}
+			else
+			{
+				std::string filterLowerCase = Utilities::String::ToLowerCase(filter);
+				bool inClass = Utilities::String::ToLowerCase(widget.className).find(filterLowerCase) != std::string::npos;
+				bool inObject = Utilities::String::ToLowerCase(widget.objectName).find(filterLowerCase) != std::string::npos;
+
+				matchFilters = inClass || inObject;
+			}
+		}
+
+		if (matchFilters)
+			outCollection.push_back(widget); // Widget is good to go, can be considered "filtered".
+	}
+
+	return outCollection;
+}
+
+
+SDK::UUserWidget* Unreal::UserWidget::Construct(const SDK::TSubclassOf<SDK::UUserWidget>& widgetClass)
+{
+	SDK::UWorld* world = World::Get();
+	if (world == nullptr)
+		return nullptr;
+
+	return SDK::UWidgetBlueprintLibrary::Create(world, widgetClass, nullptr);
+}
+
+
+#ifdef SOFT_PATH
+SDK::UUserWidget* Unreal::UserWidget::SoftConstruct(const SDK::FString& widgetPath)
+{
+	SDK::UClass* widgetClass = Object::SoftLoadClass(widgetPath);
+	if (widgetClass == nullptr)
+		return nullptr;
+
+	return Unreal::UserWidget::Construct(widgetClass);
+}
+#endif
+
+
+
+
+
+
+std::vector<SDK::UObject*> Unreal::Object::GetAllDefaultOfClass(const SDK::TSubclassOf<SDK::UObject>& objectClass)
+{
+	std::vector<SDK::UObject*> outCollection;
+
+	int32_t objectsNum = SDK::UObject::GObjects->Num();
+	for (int i = 0; i < objectsNum; i++)
+	{
+		SDK::UObject* objectReference = SDK::UObject::GObjects->GetByIndex(i);
+
+		if (objectReference == nullptr || objectReference->IsDefaultObject() == false)
+			continue;
+
+		if (objectReference->IsA(objectClass))
+			outCollection.push_back(objectReference);
+	}
+
+	return outCollection;
+}
+std::vector<SDK::UObject*> Unreal::Object::GetAllOfClass(const SDK::TSubclassOf<SDK::UObject>& objectClass)
+{
+	std::vector<SDK::UObject*> outCollection;
+
+	int32_t objectsNum = SDK::UObject::GObjects->Num();
+	for (int i = 0; i < objectsNum; i++)
+	{
+		SDK::UObject* objectReference = SDK::UObject::GObjects->GetByIndex(i);
+
+		if (objectReference == nullptr || objectReference->IsDefaultObject())
+			continue;
+
+		if (objectReference->IsA(objectClass))
+			outCollection.push_back(objectReference);
+	}
+
+	return outCollection;
+}
+
+
+#ifdef SOFT_PATH
+SDK::UClass* Unreal::Object::SoftLoadClass(const SDK::FString& objectPath)
+{
+	SDK::UWorld* world = World::Get();
+	if (world == nullptr)
+		return nullptr;
+
+	SDK::FSoftClassPath softClassPath = SDK::UKismetSystemLibrary::MakeSoftClassPath(objectPath);
+	SDK::TSoftClassPtr<SDK::UClass> softClassPtr = SDK::UKismetSystemLibrary::Conv_SoftClassPathToSoftClassRef(softClassPath);
+	SDK::UClass* objectClass = SDK::UKismetSystemLibrary::Conv_SoftClassReferenceToClass(softClassPtr);
+	
+	if (objectClass)
+		return objectClass;
+	else
+	{
+		int32_t initialStreamingLevelsNum = world->StreamingLevels.Num();
+		Unreal::LevelStreaming::LoadLevelInstance(objectPath);
+
+		/*
+			LoadLevelInstance() take some time to load asset in to a memory;
+			Since we can't know when asset will be loaded, we use hardcoded Sleep() assuming it will be enough.
+		*/
+		int8_t maximumIntervals = 10; // Sleep(10) * 10 = 100ms.
+		for (int8_t waitInterval = 0; (objectClass == nullptr && waitInterval < maximumIntervals); ++waitInterval)
+		{
+			Sleep(10);
+			objectClass = SDK::UKismetSystemLibrary::Conv_SoftClassReferenceToClass(softClassPtr);
+		}
+
+		int32_t streamingLevelsNum = world->StreamingLevels.Num();
+		if (streamingLevelsNum > initialStreamingLevelsNum)
+			world->StreamingLevels.Remove(streamingLevelsNum - 1); // Remove remnants of our dirty trick from streaming levels array.
+
+		if (objectClass)
+			return objectClass;
+	}
+}
+
+SDK::UObject* Unreal::Object::SoftLoadObject(const SDK::FString& objectPath)
+{
+	SDK::UWorld* world = World::Get();
+	if (world == nullptr)
+		return nullptr;
+
+	SDK::FSoftObjectPath softObjectPath = SDK::UKismetSystemLibrary::MakeSoftObjectPath(objectPath);
+	SDK::TSoftObjectPtr<SDK::UObject> softObjectPtr = SDK::UKismetSystemLibrary::Conv_SoftObjPathToSoftObjRef(softObjectPath);
+	SDK::UObject* objectReference = SDK::UKismetSystemLibrary::Conv_SoftObjectReferenceToObject(softObjectPtr);
+
+	if (objectReference)
+		return objectReference;
+	else
+	{
+		int32_t initialStreamingLevelsNum = world->StreamingLevels.Num();
+		Unreal::LevelStreaming::LoadLevelInstance(objectPath);
+
+		/*
+			LoadLevelInstance() take some time to load asset in to a memory;
+			Since we can't know when asset will be loaded, we use hardcoded Sleep() assuming it will be enough.
+		*/
+		int8_t maximumIntervals = 10; // Sleep(10) * 10 = 100ms.
+		for (int8_t waitInterval = 0; (objectReference == nullptr && waitInterval < maximumIntervals); ++waitInterval)
+		{
+			Sleep(10);
+			objectReference = SDK::UKismetSystemLibrary::Conv_SoftObjectReferenceToObject(softObjectPtr);
+		}
+
+		int32_t streamingLevelsNum = world->StreamingLevels.Num();
+		if (streamingLevelsNum > initialStreamingLevelsNum)
+			world->StreamingLevels.Remove(streamingLevelsNum - 1); // Remove remnants of our dirty trick from streaming levels array.
+
+		if (objectReference)
+			return objectReference;
+	}
+}
+#endif
+
+
+
+
+
+
+Unreal::Class::Hierarchy Unreal::Class::GetClassHierarchy(SDK::UObject* objectReference)
+{
+	Unreal::Class::Hierarchy outHierarchy;
+
+	if (objectReference == nullptr)
+		return outHierarchy;
+
+	SDK::UClass* actorClass = objectReference->Class;
+	if (actorClass == nullptr)
+		return outHierarchy;
+
+	outHierarchy.derivedClass = actorClass;
+	while (actorClass)
+	{
+		if (SDK::UStruct* superStruct = actorClass->Super)
+		{
+			actorClass = static_cast<SDK::UClass*>(superStruct);
+			outHierarchy.superClasses.push_back(actorClass);
+		}
+		else
+			break;
+	}
+
+	return outHierarchy;
+}
+
+
+
+
+
+
+std::vector<SDK::FString> Unreal::String::Split(const std::wstring& wideString, const wchar_t& separator, const bool& removeSeparatorSpaces)
+{
+	std::vector<SDK::FString> outCollection;
+
+	if (wideString.empty())
+		return outCollection;
+
+	size_t position = 0;
+	while (true)
+	{
+		const size_t separatorPosition = wideString.find(separator, position);
+
+		std::wstring token = (separatorPosition == std::wstring::npos)
+							 ? wideString.substr(position)
+							 : wideString.substr(position, separatorPosition - position);
+
+		if (removeSeparatorSpaces)
+		{
+			size_t first = 0;
+			while (first < token.size() && std::iswspace(token[first]))
+				++first;
+
+			size_t last = token.size();
+			while (last > first && std::iswspace(token[last - 1]))
+				--last;
+
+			token = token.substr(first, last - first);
+		}
+
+		if (token.empty() == false)
+			outCollection.push_back(SDK::FString(token.c_str()));
+
+		if (separatorPosition == std::wstring::npos)
+			break;
+
+		position = separatorPosition + 1;
+	}
+
+	return outCollection;
+}
